@@ -1,21 +1,25 @@
 # 데이터 출처와 화면 필드 매핑
 
-Equity Lens는 네 개의 공식·계약형 공급자에서 데이터를 가져온다. 외부 응답은 서버에서
-검증·정규화하며 화면은 내부 도메인 타입만 사용한다. 서로 다른 빈도와 기준시각을 하나의
-날짜로 합치지 않는다.
+Equity Lens는 다섯 개의 공식·계약형 공급자를 사용한다. Finnhub, SEC EDGAR, FRED,
+Federal Reserve 응답은 서버에서 검증·정규화하며 화면은 내부 도메인 타입만 사용한다.
+TradingView만 공식 외부 위젯을 브라우저에서 직접 로드한다. 서로 다른 빈도와 기준시각을
+하나의 날짜로 합치지 않는다.
 
 ## 공급자 개요
 
 | 공급자 | 고정 원천 | 인증·식별 | 담당 영역 |
 | --- | --- | --- | --- |
-| Finnhub | `https://finnhub.io/api/v1/` | `FINNHUB_API_KEY` | 종목 검색, 기업 프로필, 시세, 미국 시장 상태, OHLCV, 기업 기사 |
+| Finnhub | `https://finnhub.io/api/v1/` | `FINNHUB_API_KEY` | 종목 검색, 기업 프로필, 시세, 미국 시장 상태, 기업 기사 |
+| TradingView | `https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js` | 없음 | 브라우저 직접 주가 차트 위젯 |
 | SEC EDGAR | `https://www.sec.gov/files/`, `https://data.sec.gov/api/xbrl/` | `SEC_USER_AGENT` | ticker→CIK, Company Facts, 공시 기간과 XBRL 재무값 |
 | FRED | `https://api.stlouisfed.org/fred/series/observations` | `FRED_API_KEY` | 정책금리, 물가, 고용, GDP, 국채금리 |
 | Federal Reserve | `https://www.federalreserve.gov/feeds/press_monetary.xml` | 없음 | 금리·통화정책 보도자료 RSS |
 
 공급자 문서는 [Finnhub API](https://finnhub.io/docs/api),
 [SEC EDGAR APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces),
-[FRED API](https://fred.stlouisfed.org/docs/api/fred/)에서 확인할 수 있다.
+[FRED API](https://fred.stlouisfed.org/docs/api/fred/),
+[TradingView Advanced Chart](https://www.tradingview.com/widget-docs/widgets/charts/advanced-chart)에서
+확인할 수 있다.
 
 ## 화면 필드별 원천
 
@@ -27,7 +31,7 @@ Equity Lens는 네 개의 공식·계약형 공급자에서 데이터를 가져�
 | 장중 범위 | 시가, 고가, 저가, 전일 종가 | Finnhub `/quote` | 공급자 quote 필드 `o`, `h`, `l`, `pc` 매핑 |
 | 시장 상태 | 개장·마감·확인 불가 상태 | Finnhub `/stock/market-status` | session·holiday도 내부 타입으로 정규화; overview와 quote route에서 다른 성공 데이터와 독립적으로 격리 |
 | 최신성 문구 | 실시간 갱신 중, 지연 가능, 시장 상태 확인 불가, 시장 마감, 갱신 실패 | Finnhub quote timestamp + market status + SWR 상태 | 개장 중 quote 시각 90초 이내인지와 마지막 요청 성공 여부로 판정; 시장 상태가 없으면 60초 간격 재시도 |
-| 주가 차트 | time, open, high, low, close, volume | Finnhub `/stock/candle` | 배열 길이와 유한값 확인, 시간 오름차순 정렬, 현재가로 마지막 캔들 갱신 |
+| 주가 차트 | 캔들, 거래량, 내장 기간·봉 간격 도구 | TradingView 외부 위젯 | Finnhub 프로필 거래소를 제한된 prefix로 매핑하고 실패 시 ticker만 전달; 원시 OHLCV는 앱이 수신하지 않음 |
 | 핵심 재무 | 연간 5개, 독립 분기 4개의 손익·재무상태·현금흐름 | SEC Company Facts | XBRL fallback, 공시 중복 제거, 최신 수정 공시, YTD/독립 분기 구분 |
 | 핵심 지표 | EPS, BPS, PER, PBR, ROE, ROA, 성장률, 현금흐름·안전성 비율 | SEC 정규화 입력 + Finnhub 현재가 | `lib/finance/calculations.ts`의 분모 유효성 규칙으로 계산 |
 | 정량 점수 | 점수, coverage, 신뢰도, 기준일, 요인, 결측 | 계산된 핵심 지표 + SEC 공시 최신성 | `scoring-rules.ts`의 공개 임계값과 평가 가능한 가중치만 사용 |
@@ -35,20 +39,17 @@ Equity Lens는 네 개의 공식·계약형 공급자에서 데이터를 가져�
 | 미국 거시경제 | 7개 지표의 값, 단위, 관측일, 조회시각 | FRED observations | `.` 결측 제외, 날짜별 최신 유효값, CPI만 전년동월비 파생 |
 | 통화정책 소식 | 제목, 날짜, 링크, 설명 | Federal Reserve RSS | HTML 제거, 안전한 URL과 유효 날짜만 유지, 최신순·중복 제거, 화면 8개 표시 |
 
-## 차트 범위
+## TradingView 차트 데이터 경계
 
-| 화면 범위 | Finnhub resolution | upstream 요청 범위 | 정규화 후 표시 범위 | 공급자 fetch revalidate |
-| --- | --- | --- | --- | ---: |
-| 1D | 5분봉 | 최근 7일 | candle에 포함된 최신 1개 거래일 | 30초 |
-| 5D | 15분봉 | 최근 12일 | candle에 포함된 최신 5개 거래일 | 60초 |
-| 1M | 60분봉 | 최근 45일 | cache 기준 종료시각부터 최근 31일 | 15분 |
-| 6M | 일봉 | 최근 183일 | 추가 trimming 없음 | 15분 |
-| 1Y | 일봉 | 최근 366일 | 추가 trimming 없음 | 30분 |
-| 5Y | 주봉 | 최근 5×366일 | 추가 trimming 없음 | 1시간 |
-
-차트 route의 HTTP 응답 cache는 1D·5D가 30초, 나머지가 15분이다. 차트 하단에는 TradingView
-Lightweight Charts attribution을 표시한다. Finnhub API 문서에서 `stock/candle`은 Premium으로
-구분되므로 실제 차트 가용성은 계정 플랜에 따라 달라진다.
+- 공식 Advanced Real-Time Chart 스크립트를 브라우저가 직접 로드한다. 별도 API 키나 환경변수,
+  Equity Lens 서버 proxy가 없다.
+- 기간과 봉 간격은 위젯의 내장 도구가 관리한다. 앱은 원시 OHLCV를 다운로드하거나 자체 기간
+  버튼을 제공하지 않는다.
+- Equity Lens는 위젯 데이터를 캐시·저장·재배포하지 않으며 attribution과 원문 링크를 유지한다.
+- 표시 데이터의 실시간·지연 여부와 종목 가용성은 거래소 및 TradingView 정책을 따른다.
+- TradingView 차트와 현재가 카드(Finnhub)·투자지표(SEC)는 공급자, 가격 및 시각이 다를 수 있다.
+- 외부 스크립트가 네트워크 정책이나 콘텐츠 차단 확장 프로그램에 막히면 직접 열기 링크를
+  표시하며, 다른 대시보드 섹션은 계속 동작한다.
 
 ## SEC 재무 필드와 XBRL fallback
 
@@ -170,4 +171,5 @@ summary가 없으면 제목으로 짧은 대체 안내를 만들며 외부 기�
 | `fetchedAt` | Equity Lens 서버가 해당 정규화 결과를 만든 조회시각 |
 
 화면은 이 필드들을 하나의 공통 기준일로 합치지 않는다. 시장, 공시, 기사, 거시경제의
-시각은 각 섹션에서 별도로 해석해야 한다.
+시각은 각 섹션에서 별도로 해석해야 한다. TradingView 위젯의 표시 시각은 내부
+`providerTimestamp`나 `fetchedAt`으로 가져오지 않으며 위젯 안의 거래소 시각을 따른다.

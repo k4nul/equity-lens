@@ -23,9 +23,11 @@ MVP의 기본 대상은 다음 조건을 모두 만족하는 종목입니다.
 - 연간 공시는 10-K, 20-F, 40-F를 인식하지만 독립 분기는 10-Q를 중심으로 구성하므로 해외
   발행사 일부는 분기 비교가 제한될 수 있습니다. 현재 재무 concept mapping은 `us-gaap`
   namespace를 대상으로 하므로 IFRS 전용 20-F/40-F 제출자는 재무 데이터가 부족할 수 있습니다.
-- Finnhub의 `stock/candle` endpoint는 현재 API 문서에서 Premium으로 구분됩니다. 차트 사용
-  가능 여부는 Finnhub 계정 플랜에 따라 달라지며, 다른 데이터의 지연 시간과 호출 한도도
-  계정 및 거래소 권한의 영향을 받습니다.
+- TradingView 차트의 실시간·지연 여부와 종목 가용성은 거래소 및 TradingView 정책을 따릅니다.
+  현재가 카드(Finnhub)와 재무 기반 투자지표(SEC)는 공급자와 기준시각이 달라 값이 일치하지
+  않을 수 있습니다.
+- 차트는 브라우저에서 TradingView의 외부 스크립트를 직접 로드하므로 네트워크 정책이나
+  콘텐츠 차단 확장 프로그램의 영향을 받을 수 있습니다. 이때는 직접 열기 링크를 제공합니다.
 - FRED 시계열의 빈도와 관측일은 서로 다릅니다. 거시경제 카드는 각 지표의 실제 관측일을
   별도로 표시합니다.
 - 범용 점수 모델은 업종별 적정 밸류에이션 차이, 정성적 경쟁력, 경영진, 이벤트 위험을
@@ -35,7 +37,7 @@ MVP의 기본 대상은 다음 조건을 모두 만족하는 종목입니다.
 
 - 심볼 또는 회사명 검색, 최근 선택 종목, 공유 가능한 `?symbol=AAPL` URL
 - 회사 프로필, 현재가, 전일 대비, 장중 OHLC, 시장 개장 상태와 데이터 시각
-- 1D·5D·1M·6M·1Y·5Y 캔들 차트와 현재가 기반 마지막 캔들 갱신
+- TradingView Advanced Real-Time Chart의 캔들 표시와 내장 기간·봉 간격 도구
 - 최근 5개 연간 기간과 최근 4개 독립 분기의 손익·재무상태·현금흐름 표
 - PER, EPS, PBR, BPS, ROE, ROA, 성장률, FCF 마진, 안전성 지표
 - 0~100 정량 점수, 평가 커버리지, 신뢰도, 주요 긍정·부정 요인과 결측 지표
@@ -51,7 +53,7 @@ MVP의 기본 대상은 다음 조건을 모두 만족하는 종목입니다.
 | 웹 | Next.js 16 App Router, React 19, TypeScript |
 | 스타일 | 템플릿 기반 전역 CSS, 반응형 12열/2열/1열 레이아웃 |
 | 클라이언트 데이터 | SWR |
-| 차트 | TradingView Lightweight Charts |
+| 차트 | TradingView Advanced Real-Time Chart 외부 위젯 |
 | 외부 응답 검증 | Zod |
 | RSS 파싱 | fast-xml-parser |
 | 테스트 | Vitest, Testing Library, jsdom |
@@ -64,18 +66,20 @@ Tailwind와 별도 UI 프레임워크는 추가하지 않았습니다.
 ```text
 브라우저의 EquityDashboard
   ├─ 독립 SWR 요청 ──> Next.js Route Handlers
-  │                     ├─ Finnhub ──> 검색·프로필·시세·차트·기사
+  │                     ├─ Finnhub ──> 검색·프로필·시세·기사
   │                     ├─ SEC EDGAR -> ticker/CIK·Company Facts
   │                     ├─ FRED ─────> 7개 미국 거시 시계열
   │                     └─ Fed RSS ──> 통화정책 보도자료
-  └─ 현재가 + 정규화된 SEC 입력
-        └─ 핵심 지표 계산 ──> 결정론적 점수·커버리지
+  ├─ 현재가 + 정규화된 SEC 입력
+  │     └─ 핵심 지표 계산 ──> 결정론적 점수·커버리지
+  └─ 공식 외부 위젯 스크립트 ──> TradingView 차트 직접 로드
 ```
 
-외부 호출과 API 키는 서버 전용 모듈 및 Route Handler 안에만 있습니다. 공급자 응답은 Zod
-또는 명시적 정규화 함수를 통과해 내부 도메인 타입으로 변환되며, UI는 원본 응답에 직접
-의존하지 않습니다. 자세한 내용은 [아키텍처](docs/architecture.md)와
-[데이터 출처 매핑](docs/data-sources.md)을 참고하세요.
+API 키가 필요한 외부 호출은 서버 전용 모듈 및 Route Handler 안에만 있습니다. 해당 공급자
+응답은 Zod 또는 명시적 정규화 함수를 통과해 내부 도메인 타입으로 변환됩니다. TradingView
+위젯만 예외적으로 브라우저에서 공식 스크립트를 직접 로드하며 별도 키를 사용하지 않습니다.
+자세한 내용은 [아키텍처](docs/architecture.md)와 [데이터 출처 매핑](docs/data-sources.md)을
+참고하세요.
 
 ## 설치와 실행
 
@@ -85,6 +89,7 @@ Tailwind와 별도 UI 프레임워크는 추가하지 않았습니다.
 - npm 10 계열 권장
 - 실제 공급자 데이터를 확인하려면 Finnhub와 FRED API 키
 - SEC 요청에 사용할 애플리케이션 식별자와 유효한 연락처
+- 차트 외부 위젯을 허용하는 브라우저 네트워크 환경(별도 TradingView 키는 필요 없음)
 
 ### 로컬 실행
 
@@ -107,7 +112,7 @@ lockfile을 사용할 수 없는 환경에서만 `npm install`을 대신 사용�
 실제 키가 없어도 import, 테스트, 타입 검사, 프로덕션 빌드는 성공하도록 구성되어 있습니다.
 키가 필요한 API를 호출하면 `503 CONFIGURATION_REQUIRED`가 반환되고 화면에는 필요한 변수명이
 표시됩니다. fixture 데이터는 테스트에서만 사용하며 실제 화면의 대체 데이터로 사용하지
-않습니다.
+않습니다. 서버 API 키가 없어도 TradingView 위젯 컨테이너와 설정은 독립적으로 생성됩니다.
 
 ## 환경변수
 
@@ -129,14 +134,14 @@ NEXT_PUBLIC_QUOTE_POLL_INTERVAL_MS=15000
 
 | 변수 | 공개 여부 | 용도 |
 | --- | --- | --- |
-| `FINNHUB_API_KEY` | 서버 전용 | 검색, 프로필, 현재가, 시장 상태, 차트, 기업 기사 |
+| `FINNHUB_API_KEY` | 서버 전용 | 검색, 프로필, 현재가, 시장 상태, 기업 기사 |
 | `FRED_API_KEY` | 서버 전용 | 미국 거시경제 7개 시계열 |
 | `SEC_USER_AGENT` | 서버 전용 식별자 | 모든 SEC 요청의 `User-Agent` 헤더 |
 | `NEXT_PUBLIC_DEFAULT_SYMBOL` | 공개 설정 | 유효한 URL 심볼이 없을 때 초기 종목, 미설정 시 AAPL |
 | `NEXT_PUBLIC_QUOTE_POLL_INTERVAL_MS` | 공개 설정 | 개장 중 현재가 갱신 간격, 기본 15초·최소 5초 |
 
 `FINNHUB_API_KEY`와 `FRED_API_KEY`에 `NEXT_PUBLIC_` 접두사를 붙이지 마세요. 클라이언트 번들에
-노출될 수 있습니다.
+노출될 수 있습니다. TradingView에는 추가 API 키나 환경변수를 설정하지 않습니다.
 
 ### SEC User-Agent가 필요한 이유
 
@@ -176,7 +181,7 @@ coverage = availableWeight / 100
 
 ## 실시간·지연 상태 기준
 
-현재가 갱신은 공급자 타임스탬프와 미국 시장 상태를 함께 사용합니다.
+현재가 카드의 갱신 상태는 Finnhub 공급자 타임스탬프와 미국 시장 상태를 함께 사용합니다.
 
 | 조건 | 화면 상태 |
 | --- | --- |
@@ -188,8 +193,12 @@ coverage = availableWeight / 100
 
 미국 시장 개장 중에는 기본 15초마다 현재가를 요청합니다. 브라우저 탭이 숨겨지거나 시장이
 닫히면 폴링을 중지합니다. 시장 상태를 확인하지 못한 경우에는 현재가와 시장 상태를 60초
-간격으로 다시 요청합니다. 자동 갱신 자체만으로 실시간이라고 표시하지 않으며 차트, 기사,
-공시, 거시경제는 각각의 거래·게시·공시·관측 시각을 따로 표시합니다.
+간격으로 다시 요청합니다. 자동 갱신 자체만으로 실시간이라고 표시하지 않으며 기사, 공시,
+거시경제는 각각의 게시·공시·관측 시각을 따로 표시합니다.
+
+TradingView 차트는 위 표의 현재가 판정과 별도입니다. 표시 데이터의 실시간·지연 여부는
+TradingView와 거래소 정책을 따르며, Equity Lens는 차트의 원시 OHLCV나 공급자 시각을 받지
+않습니다. 따라서 현재가 카드 및 투자지표와 가격·시각이 다를 수 있습니다.
 
 ## 캐시와 API 사용량
 
@@ -198,15 +207,14 @@ coverage = availableWeight / 100
 | Finnhub 현재가·시장 상태 | `no-store` |
 | Finnhub 미국 종목 목록·검색 | 24시간 |
 | Finnhub 프로필 | 24시간 |
-| Finnhub 차트 upstream fetch | 1D 30초, 5D 60초, 1M·6M 15분, 1Y 30분, 5Y 1시간 |
 | Finnhub 기업 기사 | 5분 |
 | SEC ticker→CIK | 24시간 |
 | SEC Company Facts | 12시간, 재무 API 응답은 6시간 캐시·24시간 stale 허용 |
 | FRED 거시경제 | 1시간 |
 | Federal Reserve RSS | 15분 |
 
-1D·5D·1M 차트는 휴장일과 비거래 시간을 흡수하기 위해 각각 최근 7일·12일·45일을 upstream에
-요청한 뒤, 1D는 최신 1개 거래일, 5D는 최신 5개 거래일, 1M은 최근 31일로 잘라 반환합니다.
+TradingView 위젯은 브라우저가 직접 로드합니다. Equity Lens 서버는 원시 OHLCV를 요청하거나
+캐시·저장·재배포하지 않으며, 기간과 봉 간격은 위젯의 내장 도구가 관리합니다.
 
 외부 요청의 공통 기본 timeout은 8초이며 SEC 목록과 Company Facts는 각각 10초, 12초입니다.
 초기 화면은 여러 독립 섹션을 동시에 조회하므로 Finnhub·FRED 계정의 호출 한도와 Vercel
@@ -227,7 +235,9 @@ git diff --check
 
 테스트 범위에는 점수 임계값과 coverage, SEC 중복·수정 공시·YTD/독립 분기·TTM 정규화,
 Finnhub/FRED/RSS 정규화, 잘못된 URL 제거, SEC User-Agent 검증, 점수·재무 fixture 렌더링,
-키가 없는 화면의 변수 안내와 종목 URL 탐색이 포함됩니다.
+TradingView 거래소·심볼·고정 URL 매핑과 스크립트 lifecycle·오류 fallback, 키가 없는 화면의
+변수 안내와 종목 URL 탐색이 포함됩니다. 외부 위젯 자체의 원격 렌더링은 테스트에서 모킹하지
+않습니다.
 
 ## Vercel 배포
 
@@ -244,10 +254,11 @@ Vercel의 최신 화면과 권한 요건은 [Git 저장소 배포 문서](https:
 
 ## 데이터 및 면책
 
-Equity Lens는 Finnhub, SEC EDGAR, FRED, Federal Reserve가 제공한 원천을 정규화해 표시합니다.
-공급자 오류, 지연, 공시 정정, 태그 차이로 값이 변경되거나 누락될 수 있으므로 원문과 기준
-시각을 함께 확인해야 합니다. 기사 요약은 공급자가 제공한 제목·summary만 정제하며 기사
-본문을 별도로 수집하지 않습니다.
+Equity Lens는 Finnhub, SEC EDGAR, FRED, Federal Reserve 원천을 정규화해 표시하고,
+TradingView의 공식 외부 위젯으로 주가 시각화를 제공합니다. 공급자 오류, 지연, 공시 정정,
+태그 차이로 값이 변경되거나 누락될 수 있으므로 원문과 기준시각을 함께 확인해야 합니다.
+차트는 브라우저에서 제3자 서비스에 직접 연결되며, 기사 요약은 공급자가 제공한
+제목·summary만 정제하고 기사 본문은 별도로 수집하지 않습니다.
 
 모든 점수, 지표, 기사 요약과 해석은 교육·정보 제공 목적입니다. 미래 성과를 예측하거나
 보장하지 않으며, 최종 판단과 그 결과에 대한 책임은 이용자에게 있습니다.
