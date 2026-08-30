@@ -1,0 +1,27 @@
+# dependencies
+/node_modules/
+
+# Next.js output
+/.next/
+/out/
+/build/
+
+# test and tooling output
+/coverage/
+*.tsbuildinfo
+*.log
+.cache/
+
+# local environment files
+.env
+.env.*
+!.env.example
+
+# editor and operating-system files
+.DS_Store
+.idea/
+.vscode/
+
+# control-plane files are not part of client projects
+.codex/
+handoff/
