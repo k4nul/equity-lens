@@ -6,13 +6,11 @@ import { InlineState, dashboardFetcher } from "@/components/dashboard/async-stat
 import type { DashboardError } from "@/components/dashboard/async-state";
 import { formatCompact, formatDate, formatDecimal, formatPercent, formatPrice } from "@/components/dashboard/format";
 import { ScoreCard, type ScoreCardData } from "@/components/dashboard/score-card";
-import { StockChart } from "@/components/chart/stock-chart";
+import { TradingViewChart } from "@/components/chart/tradingview-chart";
 import { FinancialStatements } from "@/components/financials/financial-statements";
 import { MacroSection } from "@/components/macro/macro-section";
 import { CompanyNews } from "@/components/news/company-news";
 import type {
-  ChartRange,
-  ChartSeries,
   CompanyProfile,
   FedNewsItem,
   Financials,
@@ -23,7 +21,6 @@ import type {
   Quote,
   StockSearchResult,
 } from "@/lib/types";
-import { CHART_RANGES } from "@/lib/types";
 import { calculateInvestmentMetrics } from "@/lib/finance/calculations";
 import { calculateInvestmentScore } from "@/lib/finance/scoring";
 
@@ -106,7 +103,6 @@ export function EquityDashboard({ defaultSymbol, pollInterval }: { defaultSymbol
   const [query, setQuery] = useState("");
   const [activeResult, setActiveResult] = useState(0);
   const [recentSymbols, setRecentSymbols] = useState<string[]>([]);
-  const [range, setRange] = useState<ChartRange>("1D");
 
   useEffect(() => {
     let stored: string[] = [];
@@ -128,7 +124,6 @@ export function EquityDashboard({ defaultSymbol, pollInterval }: { defaultSymbol
       setSymbol(validSymbol(requested || "") || defaultSymbol);
       setQuery("");
       setActiveResult(0);
-      setRange("1D");
     };
     window.addEventListener("popstate", syncSymbolFromUrl);
     return () => window.removeEventListener("popstate", syncSymbolFromUrl);
@@ -143,7 +138,6 @@ export function EquityDashboard({ defaultSymbol, pollInterval }: { defaultSymbol
     setSymbol(next);
     setQuery("");
     setActiveResult(0);
-    setRange("1D");
     const recent = [next, ...recentSymbols.filter((item) => item !== next)].slice(0, 5);
     setRecentSymbols(recent);
     window.localStorage.setItem("equity-lens:recent-symbols", JSON.stringify(recent));
@@ -171,7 +165,6 @@ export function EquityDashboard({ defaultSymbol, pollInterval }: { defaultSymbol
       return latest?.market === null ? 60_000 : 0;
     },
   });
-  const chart = useSWR<ChartSeries, Error>(`/api/stocks/${symbol}/chart?range=${range}`, dashboardFetcher);
   const financials = useSWR<Financials, Error>(`/api/stocks/${symbol}/financials`, dashboardFetcher, { revalidateOnFocus: false });
   const companyNews = useSWR<NewsResponse, Error>(`/api/stocks/${symbol}/news`, dashboardFetcher, { revalidateOnFocus: false });
   const macro = useSWR<MacroSnapshot, Error>("/api/macro", dashboardFetcher, { revalidateOnFocus: false });
@@ -364,17 +357,12 @@ export function EquityDashboard({ defaultSymbol, pollInterval }: { defaultSymbol
         </div>
 
         <section className="panel chart-panel" id="chart" aria-labelledby="chart-title">
-          <div className="section-heading split-heading">
-            <div><p className="eyebrow">Price action</p><h2 id="chart-title">주가 차트</h2><p>현재가 수신 시 마지막 캔들을 갱신합니다.</p></div>
-            {chart.data ? <span className="freshness">최근 조회 {formatDate(chart.data.fetchedAt, true)}</span> : null}
-            <div className="range-tabs" aria-label="차트 기간 선택">
-              {CHART_RANGES.map((item) => <button type="button" key={item} className={range === item ? "active" : ""} aria-pressed={range === item} onClick={() => setRange(item)}>{item}</button>)}
-            </div>
+          <div className="section-heading">
+            <p className="eyebrow">Price action</p>
+            <h2 id="chart-title">주가 차트</h2>
+            <p>TradingView의 내장 기간과 봉 간격 도구로 조회합니다. 데이터 지연 정책은 차트 고지를 확인해 주세요.</p>
           </div>
-          <InlineState loading={chart.isLoading && !chart.data} error={chart.data ? undefined : chart.error} empty={Boolean(chart.data && chart.data.candles.length === 0)}>
-            {chart.data ? <StockChart symbol={chart.data.symbol} candles={chart.data.candles} quote={currentQuote} currency={profile?.currency ?? null} /> : <span />}
-          </InlineState>
-          {chart.error && chart.data ? <div className="inline-warning" role="status">차트 갱신에 실패해 마지막 성공 데이터를 표시합니다.</div> : null}
+          <TradingViewChart symbol={symbol} exchange={profile?.exchange ?? null} />
         </section>
 
         <section className="panel" id="metrics" aria-labelledby="metrics-title">
@@ -436,7 +424,7 @@ export function EquityDashboard({ defaultSymbol, pollInterval }: { defaultSymbol
         />
 
         <footer className="equity-footer">
-          <div><strong>데이터 출처</strong><p>시장·기업 기사: Finnhub · 재무·공시: SEC EDGAR · 거시: FRED · 통화정책 소식: Federal Reserve RSS</p></div>
+          <div><strong>데이터 출처</strong><p>차트: TradingView · 시장·기업 기사: Finnhub · 재무·공시: SEC EDGAR · 거시: FRED · 통화정책 소식: Federal Reserve RSS</p></div>
           <div><strong>최신성</strong><p>각 섹션은 독립적으로 갱신되며 공급자 관측·게시·공시 시각을 따로 표시합니다.</p></div>
           <div><strong>면책</strong><p>Equity Lens의 점수와 해석은 투자 권유가 아닌 정보 제공용이며, 투자 판단의 책임은 이용자에게 있습니다.</p></div>
           <p className="footer-note">업종별 적정 밸류에이션 차이를 완전히 반영하지 않은 범용 정량 모델입니다.</p>

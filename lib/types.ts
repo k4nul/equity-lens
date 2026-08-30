@@ -50,26 +50,6 @@ export type QuoteFreshness =
   | "MARKET_CLOSED"
   | "UPDATE_FAILED";
 
-export const CHART_RANGES = ["1D", "5D", "1M", "6M", "1Y", "5Y"] as const;
-export type ChartRange = (typeof CHART_RANGES)[number];
-
-export type Candle = {
-  time: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-};
-
-export type ChartSeries = {
-  symbol: string;
-  range: ChartRange;
-  resolution: "5" | "15" | "60" | "D" | "W";
-  candles: Candle[];
-  fetchedAt: string;
-};
-
 export type NewsArticle = {
   id: string;
   headline: string;

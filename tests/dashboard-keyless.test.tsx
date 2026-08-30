@@ -6,6 +6,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SWRConfig } from "swr";
 import { EquityDashboard } from "@/components/dashboard/equity-dashboard";
 
+const TRADINGVIEW_SCRIPT_URL = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+
+function tradingViewScripts() {
+  return document.querySelectorAll<HTMLScriptElement>(`script[src="${TRADINGVIEW_SCRIPT_URL}"]`);
+}
+
+function tradingViewSymbol() {
+  return (JSON.parse(tradingViewScripts().item(0).textContent ?? "") as { symbol: string }).symbol;
+}
+
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
@@ -44,6 +54,9 @@ describe("keyless dashboard behavior", () => {
       </SWRConfig>,
     );
 
+    expect(tradingViewScripts()).toHaveLength(1);
+    expect(tradingViewSymbol()).toBe("AAPL");
+
     expect((await screen.findAllByText("FINNHUB_API_KEY 환경변수 설정이 필요합니다.")).length).toBeGreaterThan(0);
     expect(await screen.findByText("FRED_API_KEY 환경변수 설정이 필요합니다.")).toBeInTheDocument();
     expect((await screen.findAllByText("SEC_USER_AGENT 환경변수 설정이 필요합니다.")).length).toBeGreaterThan(0);
@@ -56,10 +69,18 @@ describe("keyless dashboard behavior", () => {
       expect(window.location.search).toBe("?symbol=MSFT");
       expect(window.localStorage.getItem("equity-lens:recent-symbols")).toBe('["MSFT"]');
       expect(screen.getByText("현재 MSFT 정보를 표시 중입니다.")).toBeInTheDocument();
+      expect(tradingViewScripts()).toHaveLength(1);
+      expect(tradingViewSymbol()).toBe("MSFT");
     });
 
     window.history.replaceState({}, "", "/?symbol=AAPL");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    await waitFor(() => expect(screen.getByText("현재 AAPL 정보를 표시 중입니다.")).toBeInTheDocument());
+    await waitFor(() => {
+      expect(screen.getByText("현재 AAPL 정보를 표시 중입니다.")).toBeInTheDocument();
+      expect(tradingViewScripts()).toHaveLength(1);
+      expect(tradingViewSymbol()).toBe("AAPL");
+    });
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input)).some((url) => url.includes("/chart"))).toBe(false);
   });
 });

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "@/lib/http";
 import {
   getQuote,
-  normalizeFinnhubCandles,
   normalizeFinnhubNews,
   normalizeFinnhubQuote,
 } from "@/lib/providers/finnhub";
@@ -64,10 +63,5 @@ describe("Finnhub normalization", () => {
       code: "SYMBOL_NOT_FOUND",
       status: 404,
     } satisfies Partial<AppError>);
-  });
-
-  it("rejects inconsistent candle arrays instead of inventing values", () => {
-    expect(normalizeFinnhubCandles({ s: "ok", t: [1], o: [], h: [1], l: [1], c: [1], v: [1] })).toEqual([]);
-    expect(normalizeFinnhubCandles({ s: "no_data" })).toEqual([]);
   });
 });

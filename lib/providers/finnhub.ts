@@ -2,9 +2,6 @@ import { z } from "zod";
 import { getFinnhubApiKey } from "@/lib/env";
 import { AppError, fetchJson, safeHttpUrl } from "@/lib/http";
 import type {
-  Candle,
-  ChartRange,
-  ChartSeries,
   CompanyProfile,
   MarketState,
   NewsArticle,
@@ -52,16 +49,6 @@ const marketStatusSchema = z.object({
   isOpen: z.boolean(),
   session: z.string().nullable().optional(),
   t: z.number().int().nonnegative().optional(),
-});
-
-const candleSchema = z.object({
-  c: z.array(z.number()).optional(),
-  h: z.array(z.number()).optional(),
-  l: z.array(z.number()).optional(),
-  o: z.array(z.number()).optional(),
-  s: z.string(),
-  t: z.array(z.number().int()).optional(),
-  v: z.array(z.number()).optional(),
 });
 
 const newsSchema = z.array(
@@ -193,73 +180,6 @@ export async function getMarketStatus(): Promise<MarketState> {
     holiday: payload.holiday || null,
     providerTimestamp: payload.t ? new Date(payload.t * 1_000).toISOString() : null,
   };
-}
-
-const rangeSettings: Record<ChartRange, { seconds: number; resolution: ChartSeries["resolution"]; revalidate: number }> = {
-  "1D": { seconds: 7 * 86_400, resolution: "5", revalidate: 30 },
-  "5D": { seconds: 12 * 86_400, resolution: "15", revalidate: 60 },
-  "1M": { seconds: 45 * 86_400, resolution: "60", revalidate: 900 },
-  "6M": { seconds: 183 * 86_400, resolution: "D", revalidate: 900 },
-  "1Y": { seconds: 366 * 86_400, resolution: "D", revalidate: 1_800 },
-  "5Y": { seconds: 5 * 366 * 86_400, resolution: "W", revalidate: 3_600 },
-};
-
-export function normalizeFinnhubCandles(
-  payload: z.infer<typeof candleSchema>,
-): Candle[] {
-  if (payload.s !== "ok") return [];
-  const arrays = [payload.o, payload.h, payload.l, payload.c, payload.v, payload.t];
-  if (arrays.some((value) => !value)) return [];
-  const [open, high, low, close, volume, time] = arrays as number[][];
-  const length = time.length;
-  if ([open, high, low, close, volume].some((values) => values.length !== length)) return [];
-  return time
-    .map((timestamp, index) => ({
-      time: timestamp,
-      open: open[index],
-      high: high[index],
-      low: low[index],
-      close: close[index],
-      volume: volume[index],
-    }))
-    .filter((candle) => Object.values(candle).every(Number.isFinite))
-    .sort((a, b) => a.time - b.time);
-}
-
-export async function getChart(symbol: string, range: ChartRange): Promise<ChartSeries> {
-  const settings = rangeSettings[range];
-  const now = Math.floor(Date.now() / 1_000);
-  const cacheBucket = settings.revalidate;
-  const cacheStableEnd = Math.floor(now / cacheBucket) * cacheBucket;
-  const payload = await fetchJson(
-    finnhubUrl("stock/candle", {
-      symbol,
-      resolution: settings.resolution,
-      from: String(cacheStableEnd - settings.seconds),
-      to: String(cacheStableEnd),
-    }),
-    candleSchema,
-    { source: "Finnhub", next: { revalidate: settings.revalidate } },
-  );
-  let candles = normalizeFinnhubCandles(payload);
-  if (range === "1D" || range === "5D") {
-    const tradingDays = [...new Set(candles.map((item) => new Date(item.time * 1_000).toISOString().slice(0, 10)))];
-    const includedDays = new Set(tradingDays.slice(range === "1D" ? -1 : -5));
-    candles = candles.filter((item) => includedDays.has(new Date(item.time * 1_000).toISOString().slice(0, 10)));
-  } else if (range === "1M") {
-    const cutoff = cacheStableEnd - 31 * 86_400;
-    candles = candles.filter((item) => item.time >= cutoff);
-  }
-  if (candles.length === 0) {
-    throw new AppError({
-      code: "CHART_DATA_UNAVAILABLE",
-      message: "선택한 기간의 주가 데이터를 찾을 수 없습니다.",
-      source: "Finnhub",
-      retryable: false,
-      status: 404,
-    });
-  }
-  return { symbol, range, resolution: settings.resolution, candles, fetchedAt: new Date().toISOString() };
 }
 
 export function normalizeFinnhubNews(
